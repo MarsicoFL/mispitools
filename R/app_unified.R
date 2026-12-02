@@ -91,48 +91,6 @@ mispitools_app <- function() {
   # HELPER FUNCTIONS
   # ============================================================================
 
-  # Build CPT under H2 (Population)
-  build_cpt_pop <- function(propF, MPa, MPr, propC) {
-    Age <- seq(1, 80)
-    MPmin <- max(1, MPa - MPr)
-    MPmax <- min(80, MPa + MPr)
-    T1p <- (MPmax - MPmin) / length(Age)
-    T1p <- max(0.001, min(0.999, T1p))
-    T0p <- 1 - T1p
-    propS <- c(propF, 1 - propF)
-    jointname <- c("F-T1", "F-T0", "M-T1", "M-T0")
-    jointprob <- c(propS[1]*T1p, propS[1]*T0p, propS[2]*T1p, propS[2]*T0p)
-    names(jointprob) <- jointname
-    CPT_POP <- outer(jointprob, propC)
-    rownames(CPT_POP) <- jointname
-    colnames(CPT_POP) <- names(propC)
-    return(CPT_POP)
-  }
-
-  # Build CPT under H1 (MP)
-  build_cpt_mp <- function(MPs, MPc, eps, epa, epc) {
-    jointname <- c("F-T1", "F-T0", "M-T1", "M-T0")
-    if (MPs == "F") {
-      jointprob <- c((1-eps)*(1-epa), (1-eps)*epa, eps*(1-epa), eps*epa)
-    } else {
-      jointprob <- c(eps*(1-epa), eps*epa, (1-eps)*(1-epa), (1-eps)*epa)
-    }
-    names(jointprob) <- jointname
-
-    # Build error matrix for hair color (uniform error model)
-    n_colors <- 5
-    errorMat <- matrix(epc / (n_colors - 1), nrow = n_colors, ncol = n_colors)
-    diag(errorMat) <- 1 - epc
-    # Normalize rows
-    errorMat <- errorMat / rowSums(errorMat)
-
-    probC <- errorMat[MPc, ]
-    CPT_MP <- outer(jointprob, probC)
-    rownames(CPT_MP) <- jointname
-    colnames(CPT_MP) <- names(DEFAULT_HAIR_FREQ)
-    return(CPT_MP)
-  }
-
   # Create 3-panel heatmap with improved aesthetics
   create_cpt_plots <- function(CPT_POP, CPT_MP) {
     dfPOP <- reshape2::melt(CPT_POP)
@@ -1080,12 +1038,13 @@ mispitools_app <- function() {
     # --------------------------------------------------------------------------
 
     cpt_pop <- shiny::reactive({
-      build_cpt_pop(input$cpt_propF, input$cpt_MPa, input$cpt_MPr, DEFAULT_HAIR_FREQ)
+      app_cpt_pop(input$cpt_propF, input$cpt_MPa, input$cpt_MPr, DEFAULT_HAIR_FREQ)
     })
 
     cpt_mp <- shiny::reactive({
-      build_cpt_mp(input$cpt_MPs, as.numeric(input$cpt_MPc),
-                   input$cpt_eps, input$cpt_epa, input$cpt_epc)
+      app_cpt_mp(input$cpt_MPs, as.numeric(input$cpt_MPc),
+                 input$cpt_eps, input$cpt_epa, input$cpt_epc,
+                 names(DEFAULT_HAIR_FREQ))
     })
 
     output$cpt_plots <- shiny::renderPlot({
