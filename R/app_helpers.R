@@ -140,3 +140,109 @@ app_cpt_mp <- function(MPs, MPc, eps, epa, epc, hair_names) {
   colnames(CPT_MP) <- hair_names
   return(CPT_MP)
 }
+
+#' LR distributions under H1 and H2, as shown in the app
+#'
+#' Every cell of the two CPTs is one possible observation. Its log10 LR is
+#' `log10(CPT_MP / CPT_POP)`, weighted by its probability under H1 (from
+#' `CPT_MP`) or under H2 (from `CPT_POP`). Cells with a zero or infinite
+#' LR are dropped and the weights rescaled to sum to 1.
+#'
+#' @param CPT_POP Table under H2, from [app_cpt_pop()].
+#' @param CPT_MP Table under H1, from [app_cpt_mp()].
+#' @return A list with data frames `H1` and `H2`, columns `x` (log10 LR)
+#'   and `w` (weight).
+#' @noRd
+app_lr_distributions <- function(CPT_POP, CPT_MP) {
+  pop_vec <- as.vector(CPT_POP)
+  mp_vec <- as.vector(CPT_MP)
+  lr_vec <- mp_vec / pop_vec
+  lr_vec[pop_vec == 0] <- NA
+  log_lr <- log10(lr_vec)
+
+  df_H1 <- data.frame(x = log_lr, w = mp_vec)
+  df_H2 <- data.frame(x = log_lr, w = pop_vec)
+  df_H1 <- df_H1[!is.na(df_H1$x) & is.finite(df_H1$x), ]
+  df_H2 <- df_H2[!is.na(df_H2$x) & is.finite(df_H2$x), ]
+
+  if (nrow(df_H1) > 0) df_H1$w <- df_H1$w / sum(df_H1$w)
+  if (nrow(df_H2) > 0) df_H2$w <- df_H2$w / sum(df_H2$w)
+
+  list(H1 = df_H1, H2 = df_H2)
+}
+
+#' Error rates at a log10 LR threshold, as shown in the app
+#'
+#' An observation counts as positive when its log10 LR is `>= threshold`.
+#' The rates are sums of the weights from [app_lr_distributions()].
+#'
+#' @param distH1,distH2 The `H1` and `H2` parts of [app_lr_distributions()].
+#' @param threshold Threshold on the log10 LR scale.
+#' @return A list with `TPR`, `FNR`, `FPR`, `TNR` and `MCC` (all `NA` if
+#'   either distribution is empty).
+#' @noRd
+app_calc_metrics <- function(distH1, distH2, threshold) {
+  if (nrow(distH1) == 0 || nrow(distH2) == 0) {
+    return(list(TPR = NA, FNR = NA, FPR = NA, TNR = NA, MCC = NA))
+  }
+
+  x1 <- distH1$x
+  w1 <- distH1$w
+  x2 <- distH2$x
+  w2 <- distH2$w
+
+  TP <- sum(w1[x1 >= threshold])
+  FN <- sum(w1[x1 < threshold])
+  FP <- sum(w2[x2 >= threshold])
+  TN <- sum(w2[x2 < threshold])
+
+  denom <- sqrt(as.numeric(TP+FP) * as.numeric(TP+FN) *
+                as.numeric(TN+FP) * as.numeric(TN+FN))
+  MCC <- if (denom == 0) 0 else (TP*TN - FP*FN) / denom
+
+  list(TPR = TP, FNR = FN, FPR = FP, TNR = TN, MCC = MCC)
+}
+
+#' ROC curve and AUC, as shown in the app
+#'
+#' Evaluates [app_calc_metrics()] at 100 thresholds from 0.1 below the
+#' smallest log10 LR to 0.1 above the largest, and gets the AUC with the
+#' trapezoidal rule.
+#'
+#' @param distH1,distH2 The `H1` and `H2` parts of [app_lr_distributions()].
+#' @return A list with `data` (columns `th`, `TPR`, `FPR`) and `AUC`.
+#' @noRd
+app_roc <- function(distH1, distH2) {
+  if (nrow(distH1) == 0 || nrow(distH2) == 0) {
+    return(list(data = data.frame(th = numeric(0), TPR = numeric(0), FPR = numeric(0)),
+                AUC = NA))
+  }
+
+  all_vals <- sort(unique(c(distH1$x, distH2$x)))
+  if (length(all_vals) < 2) {
+    return(list(data = data.frame(th = 0, TPR = 1, FPR = 1), AUC = 0.5))
+  }
+
+  minx <- min(all_vals) - 0.1
+  maxx <- max(all_vals) + 0.1
+  thresholds <- seq(minx, maxx, length.out = 100)
+
+  TPR_vec <- numeric(length(thresholds))
+  FPR_vec <- numeric(length(thresholds))
+
+  for (i in seq_along(thresholds)) {
+    m <- app_calc_metrics(distH1, distH2, thresholds[i])
+    TPR_vec[i] <- m$TPR
+    FPR_vec[i] <- m$FPR
+  }
+
+  # Calculate AUC using trapezoidal rule
+  ord <- order(FPR_vec)
+  FPR_sorted <- FPR_vec[ord]
+  TPR_sorted <- TPR_vec[ord]
+  AUC_value <- sum(diff(FPR_sorted) * (TPR_sorted[-1] + TPR_sorted[-length(TPR_sorted)]) / 2)
+  AUC_value <- abs(AUC_value)
+
+  list(data = data.frame(th = thresholds, TPR = TPR_vec, FPR = FPR_vec),
+       AUC = AUC_value)
+}

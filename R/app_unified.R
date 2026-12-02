@@ -146,25 +146,6 @@ mispitools_app <- function() {
     (p1 | p2 | p3) + patchwork::plot_layout(ncol = 3)
   }
 
-  # Build LR distributions from CPTs
-  build_lr_distributions <- function(CPT_POP, CPT_MP) {
-    pop_vec <- as.vector(CPT_POP)
-    mp_vec <- as.vector(CPT_MP)
-    lr_vec <- mp_vec / pop_vec
-    lr_vec[pop_vec == 0] <- NA
-    log_lr <- log10(lr_vec)
-
-    df_H1 <- data.frame(x = log_lr, w = mp_vec)
-    df_H2 <- data.frame(x = log_lr, w = pop_vec)
-    df_H1 <- df_H1[!is.na(df_H1$x) & is.finite(df_H1$x), ]
-    df_H2 <- df_H2[!is.na(df_H2$x) & is.finite(df_H2$x), ]
-
-    if (nrow(df_H1) > 0) df_H1$w <- df_H1$w / sum(df_H1$w)
-    if (nrow(df_H2) > 0) df_H2$w <- df_H2$w / sum(df_H2$w)
-
-    list(H1 = df_H1, H2 = df_H2)
-  }
-
   # Create distribution histogram with improved aesthetics
   create_dist_plot <- function(distH1, distH2, binwidth = 0.25) {
     if (nrow(distH1) == 0 || nrow(distH2) == 0) {
@@ -193,65 +174,6 @@ mispitools_app <- function() {
         plot.title = ggplot2::element_text(face = "bold"),
         panel.grid.minor = ggplot2::element_blank()
       )
-  }
-
-  # Calculate metrics at threshold
-  calc_metrics <- function(distH1, distH2, threshold) {
-    if (nrow(distH1) == 0 || nrow(distH2) == 0) {
-      return(list(TPR = NA, FNR = NA, FPR = NA, TNR = NA, MCC = NA))
-    }
-
-    x1 <- distH1$x
-    w1 <- distH1$w
-    x2 <- distH2$x
-    w2 <- distH2$w
-
-    TP <- sum(w1[x1 >= threshold])
-    FN <- sum(w1[x1 < threshold])
-    FP <- sum(w2[x2 >= threshold])
-    TN <- sum(w2[x2 < threshold])
-
-    denom <- sqrt(as.numeric(TP+FP) * as.numeric(TP+FN) *
-                  as.numeric(TN+FP) * as.numeric(TN+FN))
-    MCC <- if (denom == 0) 0 else (TP*TN - FP*FN) / denom
-
-    list(TPR = TP, FNR = FN, FPR = FP, TNR = TN, MCC = MCC)
-  }
-
-  # Build ROC curve
-  build_roc <- function(distH1, distH2) {
-    if (nrow(distH1) == 0 || nrow(distH2) == 0) {
-      return(list(data = data.frame(th = numeric(0), TPR = numeric(0), FPR = numeric(0)),
-                  AUC = NA))
-    }
-
-    all_vals <- sort(unique(c(distH1$x, distH2$x)))
-    if (length(all_vals) < 2) {
-      return(list(data = data.frame(th = 0, TPR = 1, FPR = 1), AUC = 0.5))
-    }
-
-    minx <- min(all_vals) - 0.1
-    maxx <- max(all_vals) + 0.1
-    thresholds <- seq(minx, maxx, length.out = 100)
-
-    TPR_vec <- numeric(length(thresholds))
-    FPR_vec <- numeric(length(thresholds))
-
-    for (i in seq_along(thresholds)) {
-      m <- calc_metrics(distH1, distH2, thresholds[i])
-      TPR_vec[i] <- m$TPR
-      FPR_vec[i] <- m$FPR
-    }
-
-    # Calculate AUC using trapezoidal rule
-    ord <- order(FPR_vec)
-    FPR_sorted <- FPR_vec[ord]
-    TPR_sorted <- TPR_vec[ord]
-    AUC_value <- sum(diff(FPR_sorted) * (TPR_sorted[-1] + TPR_sorted[-length(TPR_sorted)]) / 2)
-    AUC_value <- abs(AUC_value)
-
-    list(data = data.frame(th = thresholds, TPR = TPR_vec, FPR = FPR_vec),
-         AUC = AUC_value)
   }
 
   # ============================================================================
@@ -1056,7 +978,7 @@ mispitools_app <- function() {
     # --------------------------------------------------------------------------
 
     lr_dists <- shiny::reactive({
-      build_lr_distributions(cpt_pop(), cpt_mp())
+      app_lr_distributions(cpt_pop(), cpt_mp())
     })
 
     output$dist_plot <- shiny::renderPlot({
@@ -1092,7 +1014,7 @@ mispitools_app <- function() {
 
     output$dist_roc <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- build_roc(dists$H1, dists$H2)
+      roc_obj <- app_roc(dists$H1, dists$H2)
       df_roc <- roc_obj$data
       auc_val <- roc_obj$AUC
 
@@ -1193,7 +1115,7 @@ mispitools_app <- function() {
 
     output$dec_metrics <- shiny::renderPrint({
       dists <- lr_dists()
-      m <- calc_metrics(dists$H1, dists$H2, input$dec_threshold)
+      m <- app_calc_metrics(dists$H1, dists$H2, input$dec_threshold)
 
       cat("At threshold log10(LR) =", input$dec_threshold, "\n")
       cat("========================================\n\n")
@@ -1206,7 +1128,7 @@ mispitools_app <- function() {
 
     output$dec_roc_plot <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- build_roc(dists$H1, dists$H2)
+      roc_obj <- app_roc(dists$H1, dists$H2)
       df_roc <- roc_obj$data
       auc_val <- roc_obj$AUC
 
@@ -1271,7 +1193,7 @@ mispitools_app <- function() {
       content = function(file) {
         dists <- lr_dists()
         if (is.null(dists)) return()
-        roc_obj <- build_roc(dists$H1, dists$H2)
+        roc_obj <- app_roc(dists$H1, dists$H2)
         df_roc <- roc_obj$data
         p <- ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
           ggplot2::geom_line(color = "#2C5282", linewidth = 1) +
