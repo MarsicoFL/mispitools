@@ -826,43 +826,16 @@ mispitools_app <- function() {
 
     output$indiv_formula <- shiny::renderPrint({
       if (input$indiv_type == "sex") {
-        match_status <- if (input$indiv_MPs == input$indiv_obsSex) "match" else "mismatch"
-        cat("Sex Evidence (", match_status, ")\n", sep = "")
-        cat("----------------------------------------\n")
-        if (match_status == "match") {
-          cat("P(observed | H1) = 1 - eps =", 1 - input$indiv_eps_sex, "\n")
-        } else {
-          cat("P(observed | H1) = eps =", input$indiv_eps_sex, "\n")
-        }
-        obs_freq <- if (input$indiv_obsSex == "F") input$indiv_propF else (1 - input$indiv_propF)
-        cat("P(observed | H2) =", round(obs_freq, 3), "\n")
-        cat("LR =", round(indiv_lr(), 4), "\n")
-
+        app_print_sex_formula(input$indiv_MPs, input$indiv_obsSex,
+                              input$indiv_eps_sex, input$indiv_propF,
+                              indiv_lr())
       } else if (input$indiv_type == "age") {
-        in_range <- input$indiv_obsAge >= (input$indiv_MPa - input$indiv_MPr) &&
-                    input$indiv_obsAge <= (input$indiv_MPa + input$indiv_MPr)
-        cat("Age Evidence (", if (in_range) "in range" else "out of range", ")\n", sep = "")
-        cat("----------------------------------------\n")
-        cat("MP age:", input$indiv_MPa, "+/-", input$indiv_MPr, "years\n")
-        cat("Observed:", input$indiv_obsAge, "years\n")
-        range_prob <- (2 * input$indiv_MPr) / 80
-        if (in_range) {
-          cat("P(in range | H1) = 1 - eps =", 1 - input$indiv_epa, "\n")
-          cat("P(in range | H2) =", round(range_prob, 4), "\n")
-        } else {
-          cat("P(out of range | H1) = eps =", input$indiv_epa, "\n")
-          cat("P(out of range | H2) =", round(1 - range_prob, 4), "\n")
-        }
-        cat("LR =", round(indiv_lr(), 4), "\n")
-
+        app_print_age_formula(input$indiv_MPa, input$indiv_MPr,
+                              input$indiv_obsAge, input$indiv_epa,
+                              indiv_lr())
       } else if (input$indiv_type == "hair") {
-        match_status <- if (input$indiv_MPc == input$indiv_obsC) "match" else "mismatch"
-        cat("Hair Color Evidence (", match_status, ")\n", sep = "")
-        cat("----------------------------------------\n")
-        cat("MP:", hair_labels[input$indiv_MPc], "\n")
-        cat("Observed:", hair_labels[input$indiv_obsC], "\n")
-        cat("Population frequency:", DEFAULT_HAIR_FREQ[as.numeric(input$indiv_obsC)], "\n")
-        cat("LR =", round(indiv_lr(), 4), "\n")
+        app_print_hair_formula(input$indiv_MPc, input$indiv_obsC,
+                               DEFAULT_HAIR_FREQ, hair_labels, indiv_lr())
       }
     })
 
@@ -964,19 +937,11 @@ mispitools_app <- function() {
     })
 
     output$comb_formula <- shiny::renderPrint({
-      parts <- c()
       vals <- c()
-      if (input$comb_use_sex) { parts <- c(parts, "Sex"); vals <- c(vals, comb_lr_sex_val()) }
-      if (input$comb_use_age) { parts <- c(parts, "Age"); vals <- c(vals, comb_lr_age_val()) }
-      if (input$comb_use_hair) { parts <- c(parts, "Hair"); vals <- c(vals, comb_lr_hair_val()) }
-
-      if (length(parts) == 0) {
-        cat("No evidence selected\n")
-        return()
-      }
-
-      cat(paste(sprintf("%.2f", vals), collapse = " x "), "\n")
-      cat("=", sprintf("%.2f", prod(vals)), "\n")
+      if (input$comb_use_sex) vals <- c(vals, comb_lr_sex_val())
+      if (input$comb_use_age) vals <- c(vals, comb_lr_age_val())
+      if (input$comb_use_hair) vals <- c(vals, comb_lr_hair_val())
+      app_print_comb_formula(vals)
     })
 
     # --------------------------------------------------------------------------

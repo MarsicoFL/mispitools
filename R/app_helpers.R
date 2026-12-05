@@ -456,3 +456,87 @@ app_dec_roc_plot <- function(roc_obj, threshold) {
       panel.grid.minor = ggplot2::element_blank()
     )
 }
+
+#' Worked sex LR, as printed in the app's individual evidence tab
+#'
+#' @inheritParams app_lr_sex
+#' @param LR The LR shown next to it, from [app_lr_sex()].
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_sex_formula <- function(MPs, obsSex, eps, propF, LR) {
+  match_status <- if (MPs == obsSex) "match" else "mismatch"
+  cat("Sex Evidence (", match_status, ")\n", sep = "")
+  cat("----------------------------------------\n")
+  if (match_status == "match") {
+    cat("P(observed | H1) = 1 - eps =", 1 - eps, "\n")
+  } else {
+    cat("P(observed | H1) = eps =", eps, "\n")
+  }
+  obs_freq <- if (obsSex == "F") propF else (1 - propF)
+  cat("P(observed | H2) =", round(obs_freq, 3), "\n")
+  cat("LR =", round(LR, 4), "\n")
+}
+
+#' Worked age LR, as printed in the app's individual evidence tab
+#'
+#' Uses the interval and P(in range | H2) of [app_lr_age()], so the
+#' probabilities shown are the ones the LR was computed from.
+#'
+#' @inheritParams app_lr_age
+#' @param LR The LR shown next to it, from [app_lr_age()].
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_age_formula <- function(MPa, MPr, obsAge, epa, LR) {
+  # same interval and P(in range | H2) as app_lr_age()
+  MPmin <- max(1, MPa - MPr)
+  MPmax <- min(80, MPa + MPr)
+  range_prob <- (MPmax - MPmin) / 80
+  range_prob <- max(0.001, min(0.999, range_prob))
+  in_range <- obsAge >= MPmin && obsAge <= MPmax
+  cat("Age Evidence (", if (in_range) "in range" else "out of range", ")\n", sep = "")
+  cat("----------------------------------------\n")
+  cat("MP age:", MPa, "+/-", MPr, "years\n")
+  cat("Observed:", obsAge, "years\n")
+  if (in_range) {
+    cat("P(in range | H1) = 1 - eps =", 1 - epa, "\n")
+    cat("P(in range | H2) =", round(range_prob, 4), "\n")
+  } else {
+    cat("P(out of range | H1) = eps =", epa, "\n")
+    cat("P(out of range | H2) =", round(1 - range_prob, 4), "\n")
+  }
+  cat("LR =", round(LR, 4), "\n")
+}
+
+#' Worked hair colour LR, as printed in the app's individual evidence tab
+#'
+#' @param MPc,obsC Missing person's and observed hair colour, as the
+#'   character indices `"1"` to `"5"` the app's inputs give.
+#' @param propC Population frequency of each colour.
+#' @param labels Display name of each colour, named `"1"` to `"5"`.
+#' @param LR The LR shown next to it, from [app_lr_hair()].
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_hair_formula <- function(MPc, obsC, propC, labels, LR) {
+  match_status <- if (MPc == obsC) "match" else "mismatch"
+  cat("Hair Color Evidence (", match_status, ")\n", sep = "")
+  cat("----------------------------------------\n")
+  cat("MP:", labels[MPc], "\n")
+  cat("Observed:", labels[obsC], "\n")
+  cat("Population frequency:", propC[as.numeric(obsC)], "\n")
+  cat("LR =", round(LR, 4), "\n")
+}
+
+#' Product of the selected LRs, as printed in the app's combine tab
+#'
+#' @param vals The LRs of the evidence types that are switched on.
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_comb_formula <- function(vals) {
+  if (length(vals) == 0) {
+    cat("No evidence selected\n")
+    return()
+  }
+
+  cat(paste(sprintf("%.2f", vals), collapse = " x "), "\n")
+  cat("=", sprintf("%.2f", prod(vals)), "\n")
+}
