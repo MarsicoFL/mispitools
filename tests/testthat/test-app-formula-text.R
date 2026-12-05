@@ -60,9 +60,10 @@ test_that("app_print_comb_formula multiplies the selected LRs", {
   out <- capture.output(app_print_comb_formula(c(2, 0.5, 3)))
   expect_equal(out, c("2.00 x 0.50 x 3.00 ", "= 3.00 "))
 
-  # as before the move, the visible NULL is printed after the message
-  expect_equal(capture.output(print(app_print_comb_formula(c()))),
-               c("No evidence selected", "NULL"))
+  capture.output(res <- withVisible(app_print_comb_formula(c())))
+  expect_false(res$visible)
+  expect_equal(capture.output(app_print_comb_formula(c())),
+               "No evidence selected")
 })
 
 test_that("individual and combine tabs print what the helpers print", {

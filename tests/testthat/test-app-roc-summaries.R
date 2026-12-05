@@ -20,11 +20,13 @@ test_that("app_print_dist_stats prints the weighted mean and range", {
   expect_equal(out2[1], "Weighted mean log10(LR): -1.000 ")
   expect_equal(out2[2], "Range: [ -2.000 , 1.000 ]")
 
-  # the visible NULL from return() is printed as well; this is what the app
-  # showed before the move too
+  # renderPrint() prints a visible return value, so this must return
+  # invisibly or the tab shows a stray NULL under the message
   empty <- data.frame(x = numeric(0), w = numeric(0))
-  expect_equal(capture.output(print(app_print_dist_stats(empty, "unused"))),
-               c("No data available", "NULL"))
+  capture.output(res <- withVisible(app_print_dist_stats(empty, "unused")))
+  expect_false(res$visible)
+  expect_equal(capture.output(app_print_dist_stats(empty, "unused")),
+               "No data available")
 })
 
 test_that("app_print_metrics prints the four rates and the MCC", {

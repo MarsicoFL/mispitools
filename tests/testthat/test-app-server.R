@@ -43,3 +43,12 @@ test_that("combine tab multiplies the selected LRs", {
     expect_equal(output$comb_lr_total, sprintf("LR = %.2f", lr_sex * lr_hair))
   })
 })
+
+test_that("combine tab shows only the message when nothing is selected", {
+  skip_if_not_installed("shiny")
+  shiny::testServer(mispitools_app(), {
+    session$setInputs(comb_use_sex = FALSE, comb_use_age = FALSE,
+                      comb_use_hair = FALSE)
+    expect_equal(output$comb_formula, "No evidence selected")
+  })
+})
