@@ -153,9 +153,15 @@ test_that("plot_lr_distribution draws the H1 and H2 densities of log10 LR", {
   expect_equal(sum(h1$x * h1$y) * dx1, 1.140, tolerance = 0.01)
   expect_equal(sum(h2$x * h2$y) * dx2, 0.070, tolerance = 0.05)
 
-  # and it is the default kernel density of those values
-  expect_equal(h1$y, stats::density(log10(lr_small$Related))$y)
-  expect_equal(h2$y, stats::density(log10(lr_small$Unrelated))$y)
+  # and it is the default kernel density of those values. Compared on the
+  # data handed to each layer: ggplot2 3.4's stat_align interpolates the
+  # drawn area onto a longer grid, so layer_data() has more rows there
+  d1 <- p$layers[[1]]$data
+  d2 <- p$layers[[2]]$data
+  expect_equal(d1$x, stats::density(log10(lr_small$Related))$x)
+  expect_equal(d1$y, stats::density(log10(lr_small$Related))$y)
+  expect_equal(d2$x, stats::density(log10(lr_small$Unrelated))$x)
+  expect_equal(d2$y, stats::density(log10(lr_small$Unrelated))$y)
 })
 
 test_that("plot_lr_distribution labels and list input", {
