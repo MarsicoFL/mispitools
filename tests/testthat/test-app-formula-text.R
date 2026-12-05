@@ -85,3 +85,25 @@ test_that("individual and combine tabs print what the helpers print", {
                    c(0.95 / 0.51, 0.9 / 0.45))), collapse = "\n"))
   })
 })
+
+test_that("app_print_age_formula uses the interval the LR was computed on", {
+  # 5 +/- 10 is clamped to [1, 15], 14 of 80 years, so
+  # P(in range | H2) = 0.175 and LR = 0.95 / 0.175, not 0.95 / 0.25
+  lr <- app_lr_age(5, 10, 8, 0.05)
+  expect_equal(lr, 0.95 / 0.175)
+  out <- capture.output(app_print_age_formula(5, 10, 8, 0.05, lr))
+  expect_equal(out[6], "P(in range | H2) = 0.175 ")
+
+  # 78 +/- 5 is clamped to [73, 80]: an observed 82 is out of range,
+  # which is what the LR used (0.05 / (1 - 7 / 80))
+  lr <- app_lr_age(78, 5, 82, 0.05)
+  expect_equal(lr, 0.05 / (1 - 7 / 80))
+  out <- capture.output(app_print_age_formula(78, 5, 82, 0.05, lr))
+  expect_equal(out[1], "Age Evidence (out of range)")
+  expect_equal(out[6], sprintf("P(out of range | H2) = %s ", round(1 - 7 / 80, 4)))
+
+  # a range wider than the 80 years is clamped to [1, 80], 79 of 80 years
+  out <- capture.output(app_print_age_formula(40, 50, 40, 0.05,
+                                              app_lr_age(40, 50, 40, 0.05)))
+  expect_equal(out[6], "P(in range | H2) = 0.9875 ")
+})

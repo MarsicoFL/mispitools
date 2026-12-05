@@ -479,17 +479,24 @@ app_print_sex_formula <- function(MPs, obsSex, eps, propF, LR) {
 
 #' Worked age LR, as printed in the app's individual evidence tab
 #'
+#' Uses the interval and P(in range | H2) of [app_lr_age()], so the
+#' probabilities shown are the ones the LR was computed from.
+#'
 #' @inheritParams app_lr_age
 #' @param LR The LR shown next to it, from [app_lr_age()].
 #' @return Nothing; prints to the console.
 #' @noRd
 app_print_age_formula <- function(MPa, MPr, obsAge, epa, LR) {
-  in_range <- obsAge >= (MPa - MPr) && obsAge <= (MPa + MPr)
+  # same interval and P(in range | H2) as app_lr_age()
+  MPmin <- max(1, MPa - MPr)
+  MPmax <- min(80, MPa + MPr)
+  range_prob <- (MPmax - MPmin) / 80
+  range_prob <- max(0.001, min(0.999, range_prob))
+  in_range <- obsAge >= MPmin && obsAge <= MPmax
   cat("Age Evidence (", if (in_range) "in range" else "out of range", ")\n", sep = "")
   cat("----------------------------------------\n")
   cat("MP age:", MPa, "+/-", MPr, "years\n")
   cat("Observed:", obsAge, "years\n")
-  range_prob <- (2 * MPr) / 80
   if (in_range) {
     cat("P(in range | H1) = 1 - eps =", 1 - epa, "\n")
     cat("P(in range | H2) =", round(range_prob, 4), "\n")
