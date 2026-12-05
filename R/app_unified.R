@@ -88,95 +88,6 @@ mispitools_app <- function() {
                    "4" = "Red", "5" = "Gray/White")
 
   # ============================================================================
-  # HELPER FUNCTIONS
-  # ============================================================================
-
-  # Create 3-panel heatmap with improved aesthetics
-  create_cpt_plots <- function(CPT_POP, CPT_MP) {
-    dfPOP <- reshape2::melt(CPT_POP)
-    dfMP <- reshape2::melt(CPT_MP)
-    LR_mat <- CPT_MP / CPT_POP
-    LR_mat[CPT_POP == 0] <- NA
-    dfLR <- reshape2::melt(log10(LR_mat))
-
-    base_theme <- ggplot2::theme_minimal(base_size = 11) +
-      ggplot2::theme(
-        panel.grid = ggplot2::element_blank(),
-        plot.title = ggplot2::element_text(face = "bold", size = 12),
-        plot.subtitle = ggplot2::element_text(size = 9, color = "gray40"),
-        axis.text = ggplot2::element_text(size = 9),
-        legend.position = "bottom",
-        legend.key.width = ggplot2::unit(1.5, "cm")
-      )
-
-    p1 <- ggplot2::ggplot(dfPOP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
-                                   limits = c(0, max(dfPOP$value) * 1.1)) +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = "P(D | H2)", subtitle = "Reference population",
-                    x = "Hair Color", y = "", fill = "Probability") +
-      base_theme
-
-    p2 <- ggplot2::ggplot(dfMP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
-                                   limits = c(0, max(dfMP$value) * 1.1)) +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = "P(D | H1)", subtitle = "If person IS the MP",
-                    x = "Hair Color", y = "", fill = "Probability") +
-      base_theme
-
-    # Handle NA values in LR
-    dfLR$value[is.na(dfLR$value)] <- 0
-    dfLR$value[is.infinite(dfLR$value)] <- max(dfLR$value[is.finite(dfLR$value)], na.rm = TRUE)
-
-    p3 <- ggplot2::ggplot(dfLR, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient2(low = "#d73027", mid = "#ffffbf", high = "#1a9850",
-                                    midpoint = 0, na.value = "gray80") +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.2f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = expression(log[10](LR)), subtitle = "Evidence weight",
-                    x = "Hair Color", y = "", fill = expression(log[10](LR))) +
-      base_theme
-
-    (p1 | p2 | p3) + patchwork::plot_layout(ncol = 3)
-  }
-
-  # Create distribution histogram with improved aesthetics
-  create_dist_plot <- function(distH1, distH2, binwidth = 0.25) {
-    if (nrow(distH1) == 0 || nrow(distH2) == 0) {
-      return(ggplot2::ggplot() +
-               ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-               ggplot2::theme_void())
-    }
-
-    dH1 <- data.frame(logLR = distH1$x, w = distH1$w, Hypothesis = "H1: Person IS the MP")
-    dH2 <- data.frame(logLR = distH2$x, w = distH2$w, Hypothesis = "H2: Person is NOT the MP")
-    dAll <- rbind(dH1, dH2)
-
-    ggplot2::ggplot(dAll, ggplot2::aes(x = logLR, weight = w, fill = Hypothesis)) +
-      ggplot2::geom_histogram(binwidth = binwidth, position = "identity",
-                              alpha = 0.65, color = "white", linewidth = 0.3) +
-      ggplot2::scale_fill_manual(values = c("H1: Person IS the MP" = "#2171b5",
-                                            "H2: Person is NOT the MP" = "#cb181d")) +
-      ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "gray30", linewidth = 0.8) +
-      ggplot2::labs(title = expression("Distribution of " * log[10](LR)),
-                    subtitle = "Vertical line: LR = 1 (uninformative)",
-                    x = expression(log[10](LR)), y = "Density") +
-      ggplot2::theme_minimal(base_size = 12) +
-      ggplot2::theme(
-        legend.position = "top",
-        legend.title = ggplot2::element_blank(),
-        plot.title = ggplot2::element_text(face = "bold"),
-        panel.grid.minor = ggplot2::element_blank()
-      )
-  }
-
-  # ============================================================================
   # UI DEFINITION
   # ============================================================================
 
@@ -915,43 +826,16 @@ mispitools_app <- function() {
 
     output$indiv_formula <- shiny::renderPrint({
       if (input$indiv_type == "sex") {
-        match_status <- if (input$indiv_MPs == input$indiv_obsSex) "match" else "mismatch"
-        cat("Sex Evidence (", match_status, ")\n", sep = "")
-        cat("----------------------------------------\n")
-        if (match_status == "match") {
-          cat("P(observed | H1) = 1 - eps =", 1 - input$indiv_eps_sex, "\n")
-        } else {
-          cat("P(observed | H1) = eps =", input$indiv_eps_sex, "\n")
-        }
-        obs_freq <- if (input$indiv_obsSex == "F") input$indiv_propF else (1 - input$indiv_propF)
-        cat("P(observed | H2) =", round(obs_freq, 3), "\n")
-        cat("LR =", round(indiv_lr(), 4), "\n")
-
+        app_print_sex_formula(input$indiv_MPs, input$indiv_obsSex,
+                              input$indiv_eps_sex, input$indiv_propF,
+                              indiv_lr())
       } else if (input$indiv_type == "age") {
-        in_range <- input$indiv_obsAge >= (input$indiv_MPa - input$indiv_MPr) &&
-                    input$indiv_obsAge <= (input$indiv_MPa + input$indiv_MPr)
-        cat("Age Evidence (", if (in_range) "in range" else "out of range", ")\n", sep = "")
-        cat("----------------------------------------\n")
-        cat("MP age:", input$indiv_MPa, "+/-", input$indiv_MPr, "years\n")
-        cat("Observed:", input$indiv_obsAge, "years\n")
-        range_prob <- (2 * input$indiv_MPr) / 80
-        if (in_range) {
-          cat("P(in range | H1) = 1 - eps =", 1 - input$indiv_epa, "\n")
-          cat("P(in range | H2) =", round(range_prob, 4), "\n")
-        } else {
-          cat("P(out of range | H1) = eps =", input$indiv_epa, "\n")
-          cat("P(out of range | H2) =", round(1 - range_prob, 4), "\n")
-        }
-        cat("LR =", round(indiv_lr(), 4), "\n")
-
+        app_print_age_formula(input$indiv_MPa, input$indiv_MPr,
+                              input$indiv_obsAge, input$indiv_epa,
+                              indiv_lr())
       } else if (input$indiv_type == "hair") {
-        match_status <- if (input$indiv_MPc == input$indiv_obsC) "match" else "mismatch"
-        cat("Hair Color Evidence (", match_status, ")\n", sep = "")
-        cat("----------------------------------------\n")
-        cat("MP:", hair_labels[input$indiv_MPc], "\n")
-        cat("Observed:", hair_labels[input$indiv_obsC], "\n")
-        cat("Population frequency:", DEFAULT_HAIR_FREQ[as.numeric(input$indiv_obsC)], "\n")
-        cat("LR =", round(indiv_lr(), 4), "\n")
+        app_print_hair_formula(input$indiv_MPc, input$indiv_obsC,
+                               DEFAULT_HAIR_FREQ, hair_labels, indiv_lr())
       }
     })
 
@@ -970,7 +854,7 @@ mispitools_app <- function() {
     })
 
     output$cpt_plots <- shiny::renderPlot({
-      create_cpt_plots(cpt_pop(), cpt_mp())
+      app_cpt_plots(cpt_pop(), cpt_mp())
     }, res = 100)
 
     # --------------------------------------------------------------------------
@@ -983,61 +867,20 @@ mispitools_app <- function() {
 
     output$dist_plot <- shiny::renderPlot({
       dists <- lr_dists()
-      create_dist_plot(dists$H1, dists$H2)
+      app_dist_plot(dists$H1, dists$H2)
     }, res = 100)
 
     output$dist_stats_h1 <- shiny::renderPrint({
-      dists <- lr_dists()
-      if (nrow(dists$H1) == 0) {
-        cat("No data available\n")
-        return()
-      }
-      x <- dists$H1$x
-      w <- dists$H1$w
-      cat("Weighted mean log10(LR):", sprintf("%.3f", sum(x * w)), "\n")
-      cat("Range: [", sprintf("%.3f", min(x)), ",", sprintf("%.3f", max(x)), "]\n")
-      cat("\nExpected evidence weight favors H1\n")
+      app_print_dist_stats(lr_dists()$H1, "Expected evidence weight favors H1")
     })
 
     output$dist_stats_h2 <- shiny::renderPrint({
-      dists <- lr_dists()
-      if (nrow(dists$H2) == 0) {
-        cat("No data available\n")
-        return()
-      }
-      x <- dists$H2$x
-      w <- dists$H2$w
-      cat("Weighted mean log10(LR):", sprintf("%.3f", sum(x * w)), "\n")
-      cat("Range: [", sprintf("%.3f", min(x)), ",", sprintf("%.3f", max(x)), "]\n")
-      cat("\nExpected evidence weight under H2\n")
+      app_print_dist_stats(lr_dists()$H2, "Expected evidence weight under H2")
     })
 
     output$dist_roc <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- app_roc(dists$H1, dists$H2)
-      df_roc <- roc_obj$data
-      auc_val <- roc_obj$AUC
-
-      if (nrow(df_roc) == 0) {
-        return(ggplot2::ggplot() +
-                 ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-                 ggplot2::theme_void())
-      }
-
-      ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
-        ggplot2::geom_line(color = "#2c5282", linewidth = 1.2) +
-        ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                             color = "gray50", linewidth = 0.8) +
-        ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
-        ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
-                      subtitle = "Discrimination between H1 and H2",
-                      x = "False Positive Rate (1 - Specificity)",
-                      y = "True Positive Rate (Sensitivity)") +
-        ggplot2::theme_minimal(base_size = 12) +
-        ggplot2::theme(
-          plot.title = ggplot2::element_text(face = "bold"),
-          panel.grid.minor = ggplot2::element_blank()
-        )
+      app_roc_plot(app_roc(dists$H1, dists$H2))
     }, res = 100)
 
     # --------------------------------------------------------------------------
@@ -1094,19 +937,11 @@ mispitools_app <- function() {
     })
 
     output$comb_formula <- shiny::renderPrint({
-      parts <- c()
       vals <- c()
-      if (input$comb_use_sex) { parts <- c(parts, "Sex"); vals <- c(vals, comb_lr_sex_val()) }
-      if (input$comb_use_age) { parts <- c(parts, "Age"); vals <- c(vals, comb_lr_age_val()) }
-      if (input$comb_use_hair) { parts <- c(parts, "Hair"); vals <- c(vals, comb_lr_hair_val()) }
-
-      if (length(parts) == 0) {
-        cat("No evidence selected\n")
-        return()
-      }
-
-      cat(paste(sprintf("%.2f", vals), collapse = " x "), "\n")
-      cat("=", sprintf("%.2f", prod(vals)), "\n")
+      if (input$comb_use_sex) vals <- c(vals, comb_lr_sex_val())
+      if (input$comb_use_age) vals <- c(vals, comb_lr_age_val())
+      if (input$comb_use_hair) vals <- c(vals, comb_lr_hair_val())
+      app_print_comb_formula(vals)
     })
 
     # --------------------------------------------------------------------------
@@ -1116,50 +951,12 @@ mispitools_app <- function() {
     output$dec_metrics <- shiny::renderPrint({
       dists <- lr_dists()
       m <- app_calc_metrics(dists$H1, dists$H2, input$dec_threshold)
-
-      cat("At threshold log10(LR) =", input$dec_threshold, "\n")
-      cat("========================================\n\n")
-      cat("True Positive Rate:  ", sprintf("%.3f", m$TPR), "\n")
-      cat("False Positive Rate: ", sprintf("%.3f", m$FPR), "\n")
-      cat("False Negative Rate: ", sprintf("%.3f", m$FNR), "\n")
-      cat("True Negative Rate:  ", sprintf("%.3f", m$TNR), "\n")
-      cat("\nMCC: ", sprintf("%.3f", m$MCC), "\n")
+      app_print_metrics(m, input$dec_threshold)
     })
 
     output$dec_roc_plot <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- app_roc(dists$H1, dists$H2)
-      df_roc <- roc_obj$data
-      auc_val <- roc_obj$AUC
-
-      if (nrow(df_roc) == 0) {
-        return(ggplot2::ggplot() +
-                 ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-                 ggplot2::theme_void())
-      }
-
-      # Find current threshold point
-      th_idx <- which.min(abs(df_roc$th - input$dec_threshold))
-      current_point <- df_roc[th_idx, ]
-
-      ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
-        ggplot2::geom_line(color = "#2c5282", linewidth = 1.5) +
-        ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
-                           color = "#e53e3e", size = 6, shape = 16) +
-        ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
-                           color = "white", size = 3, shape = 16) +
-        ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                             color = "gray50", linewidth = 0.8) +
-        ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
-        ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
-                      subtitle = sprintf("Red point: current threshold (log10(LR) = %.1f)",
-                                        input$dec_threshold),
-                      x = "False Positive Rate", y = "True Positive Rate") +
-        ggplot2::theme_minimal(base_size = 14) +
-        ggplot2::theme(
-          plot.title = ggplot2::element_text(face = "bold"),
-          panel.grid.minor = ggplot2::element_blank()
-        )
+      app_dec_roc_plot(app_roc(dists$H1, dists$H2), input$dec_threshold)
     }, res = 100)
 
     # ------------------------------------------------------------------
@@ -1170,21 +967,8 @@ mispitools_app <- function() {
       filename = function() paste0("lr_distribution_", Sys.Date(), ".pdf"),
       content = function(file) {
         dists <- lr_dists()
-        if (is.null(dists)) return()
-        grDevices::pdf(file, width = 7, height = 5)
-        h1_log <- log10(dists$H1[dists$H1 > 0])
-        h2_log <- log10(dists$H2[dists$H2 > 0])
-        all_vals <- c(h1_log, h2_log)
-        lims <- range(all_vals, na.rm = TRUE)
-        graphics::hist(h1_log, breaks = 30, col = grDevices::rgb(0.2, 0.4, 0.8, 0.5),
-             main = "LR Distribution under H1 and H2",
-             xlab = expression(log[10](LR)), xlim = lims, freq = FALSE)
-        graphics::hist(h2_log, breaks = 30, col = grDevices::rgb(0.8, 0.2, 0.2, 0.5),
-             add = TRUE, freq = FALSE)
-        graphics::legend("topright", c("H1 (Related)", "H2 (Unrelated)"),
-               fill = c(grDevices::rgb(0.2, 0.4, 0.8, 0.5),
-                        grDevices::rgb(0.8, 0.2, 0.2, 0.5)))
-        grDevices::dev.off()
+        ggplot2::ggsave(file, plot = app_dist_plot(dists$H1, dists$H2),
+                        width = 7, height = 5, device = "pdf")
       }
     )
 
