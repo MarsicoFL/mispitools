@@ -976,14 +976,7 @@ mispitools_app <- function() {
       filename = function() paste0("decision_analysis_", Sys.Date(), ".pdf"),
       content = function(file) {
         dists <- lr_dists()
-        if (is.null(dists)) return()
-        roc_obj <- app_roc(dists$H1, dists$H2)
-        df_roc <- roc_obj$data
-        p <- ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
-          ggplot2::geom_line(color = "#2C5282", linewidth = 1) +
-          ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey") +
-          ggplot2::labs(title = "ROC Curve", x = "False Positive Rate", y = "True Positive Rate") +
-          ggplot2::theme_minimal()
+        p <- app_dec_download_plot(app_roc(dists$H1, dists$H2))
         ggplot2::ggsave(file, plot = p, width = 7, height = 5, device = "pdf")
       }
     )

@@ -540,3 +540,19 @@ app_print_comb_formula <- function(vals) {
   cat(paste(sprintf("%.2f", vals), collapse = " x "), "\n")
   cat("=", sprintf("%.2f", prod(vals)), "\n")
 }
+
+#' ROC curve saved by the decision tab's download button
+#'
+#' A plainer version of [app_dec_roc_plot()], without the threshold point.
+#'
+#' @param roc_obj Output of [app_roc()].
+#' @return A ggplot.
+#' @noRd
+app_dec_download_plot <- function(roc_obj) {
+  df_roc <- roc_obj$data
+  ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
+    ggplot2::geom_line(color = "#2C5282", linewidth = 1) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey") +
+    ggplot2::labs(title = "ROC Curve", x = "False Positive Rate", y = "True Positive Rate") +
+    ggplot2::theme_minimal()
+}
