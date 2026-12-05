@@ -161,7 +161,7 @@ sim_poi_prelim <- function(casetype = "children",
     maleprop <- 1 - femaleprop
     set.seed(seed)
 
-    age <- sample(seq.int(from = 4, to = 70, by = 1), size = numsims, replace = TRUE)
+    age <- sample(seq.int(from = 4L, to = 70L, by = 1L), size = numsims, replace = TRUE)
     height <- stats::rnorm(numsims, mean = 170, sd = 15)
 
     a <- seq(1, numsims, by = 1)
