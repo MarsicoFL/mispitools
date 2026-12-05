@@ -356,7 +356,7 @@ app_dist_plot <- function(distH1, distH2, binwidth = 0.25) {
 app_print_dist_stats <- function(dist, note) {
   if (nrow(dist) == 0) {
     cat("No data available\n")
-    return()
+    return(invisible())
   }
   x <- dist$x
   w <- dist$w
@@ -534,7 +534,7 @@ app_print_hair_formula <- function(MPc, obsC, propC, labels, LR) {
 app_print_comb_formula <- function(vals) {
   if (length(vals) == 0) {
     cat("No evidence selected\n")
-    return()
+    return(invisible())
   }
 
   cat(paste(sprintf("%.2f", vals), collapse = " x "), "\n")
