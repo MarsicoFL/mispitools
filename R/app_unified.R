@@ -88,95 +88,6 @@ mispitools_app <- function() {
                    "4" = "Red", "5" = "Gray/White")
 
   # ============================================================================
-  # HELPER FUNCTIONS
-  # ============================================================================
-
-  # Create 3-panel heatmap with improved aesthetics
-  create_cpt_plots <- function(CPT_POP, CPT_MP) {
-    dfPOP <- reshape2::melt(CPT_POP)
-    dfMP <- reshape2::melt(CPT_MP)
-    LR_mat <- CPT_MP / CPT_POP
-    LR_mat[CPT_POP == 0] <- NA
-    dfLR <- reshape2::melt(log10(LR_mat))
-
-    base_theme <- ggplot2::theme_minimal(base_size = 11) +
-      ggplot2::theme(
-        panel.grid = ggplot2::element_blank(),
-        plot.title = ggplot2::element_text(face = "bold", size = 12),
-        plot.subtitle = ggplot2::element_text(size = 9, color = "gray40"),
-        axis.text = ggplot2::element_text(size = 9),
-        legend.position = "bottom",
-        legend.key.width = ggplot2::unit(1.5, "cm")
-      )
-
-    p1 <- ggplot2::ggplot(dfPOP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
-                                   limits = c(0, max(dfPOP$value) * 1.1)) +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = "P(D | H2)", subtitle = "Reference population",
-                    x = "Hair Color", y = "", fill = "Probability") +
-      base_theme
-
-    p2 <- ggplot2::ggplot(dfMP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
-                                   limits = c(0, max(dfMP$value) * 1.1)) +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = "P(D | H1)", subtitle = "If person IS the MP",
-                    x = "Hair Color", y = "", fill = "Probability") +
-      base_theme
-
-    # Handle NA values in LR
-    dfLR$value[is.na(dfLR$value)] <- 0
-    dfLR$value[is.infinite(dfLR$value)] <- max(dfLR$value[is.finite(dfLR$value)], na.rm = TRUE)
-
-    p3 <- ggplot2::ggplot(dfLR, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
-      ggplot2::geom_tile(color = "white", linewidth = 0.5) +
-      ggplot2::scale_fill_gradient2(low = "#d73027", mid = "#ffffbf", high = "#1a9850",
-                                    midpoint = 0, na.value = "gray80") +
-      ggplot2::geom_text(ggplot2::aes(label = sprintf("%.2f", value)),
-                         size = 2.8, color = "black") +
-      ggplot2::labs(title = expression(log[10](LR)), subtitle = "Evidence weight",
-                    x = "Hair Color", y = "", fill = expression(log[10](LR))) +
-      base_theme
-
-    (p1 | p2 | p3) + patchwork::plot_layout(ncol = 3)
-  }
-
-  # Create distribution histogram with improved aesthetics
-  create_dist_plot <- function(distH1, distH2, binwidth = 0.25) {
-    if (nrow(distH1) == 0 || nrow(distH2) == 0) {
-      return(ggplot2::ggplot() +
-               ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-               ggplot2::theme_void())
-    }
-
-    dH1 <- data.frame(logLR = distH1$x, w = distH1$w, Hypothesis = "H1: Person IS the MP")
-    dH2 <- data.frame(logLR = distH2$x, w = distH2$w, Hypothesis = "H2: Person is NOT the MP")
-    dAll <- rbind(dH1, dH2)
-
-    ggplot2::ggplot(dAll, ggplot2::aes(x = logLR, weight = w, fill = Hypothesis)) +
-      ggplot2::geom_histogram(binwidth = binwidth, position = "identity",
-                              alpha = 0.65, color = "white", linewidth = 0.3) +
-      ggplot2::scale_fill_manual(values = c("H1: Person IS the MP" = "#2171b5",
-                                            "H2: Person is NOT the MP" = "#cb181d")) +
-      ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "gray30", linewidth = 0.8) +
-      ggplot2::labs(title = expression("Distribution of " * log[10](LR)),
-                    subtitle = "Vertical line: LR = 1 (uninformative)",
-                    x = expression(log[10](LR)), y = "Density") +
-      ggplot2::theme_minimal(base_size = 12) +
-      ggplot2::theme(
-        legend.position = "top",
-        legend.title = ggplot2::element_blank(),
-        plot.title = ggplot2::element_text(face = "bold"),
-        panel.grid.minor = ggplot2::element_blank()
-      )
-  }
-
-  # ============================================================================
   # UI DEFINITION
   # ============================================================================
 
@@ -970,7 +881,7 @@ mispitools_app <- function() {
     })
 
     output$cpt_plots <- shiny::renderPlot({
-      create_cpt_plots(cpt_pop(), cpt_mp())
+      app_cpt_plots(cpt_pop(), cpt_mp())
     }, res = 100)
 
     # --------------------------------------------------------------------------
@@ -983,61 +894,20 @@ mispitools_app <- function() {
 
     output$dist_plot <- shiny::renderPlot({
       dists <- lr_dists()
-      create_dist_plot(dists$H1, dists$H2)
+      app_dist_plot(dists$H1, dists$H2)
     }, res = 100)
 
     output$dist_stats_h1 <- shiny::renderPrint({
-      dists <- lr_dists()
-      if (nrow(dists$H1) == 0) {
-        cat("No data available\n")
-        return()
-      }
-      x <- dists$H1$x
-      w <- dists$H1$w
-      cat("Weighted mean log10(LR):", sprintf("%.3f", sum(x * w)), "\n")
-      cat("Range: [", sprintf("%.3f", min(x)), ",", sprintf("%.3f", max(x)), "]\n")
-      cat("\nExpected evidence weight favors H1\n")
+      app_print_dist_stats(lr_dists()$H1, "Expected evidence weight favors H1")
     })
 
     output$dist_stats_h2 <- shiny::renderPrint({
-      dists <- lr_dists()
-      if (nrow(dists$H2) == 0) {
-        cat("No data available\n")
-        return()
-      }
-      x <- dists$H2$x
-      w <- dists$H2$w
-      cat("Weighted mean log10(LR):", sprintf("%.3f", sum(x * w)), "\n")
-      cat("Range: [", sprintf("%.3f", min(x)), ",", sprintf("%.3f", max(x)), "]\n")
-      cat("\nExpected evidence weight under H2\n")
+      app_print_dist_stats(lr_dists()$H2, "Expected evidence weight under H2")
     })
 
     output$dist_roc <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- app_roc(dists$H1, dists$H2)
-      df_roc <- roc_obj$data
-      auc_val <- roc_obj$AUC
-
-      if (nrow(df_roc) == 0) {
-        return(ggplot2::ggplot() +
-                 ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-                 ggplot2::theme_void())
-      }
-
-      ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
-        ggplot2::geom_line(color = "#2c5282", linewidth = 1.2) +
-        ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                             color = "gray50", linewidth = 0.8) +
-        ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
-        ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
-                      subtitle = "Discrimination between H1 and H2",
-                      x = "False Positive Rate (1 - Specificity)",
-                      y = "True Positive Rate (Sensitivity)") +
-        ggplot2::theme_minimal(base_size = 12) +
-        ggplot2::theme(
-          plot.title = ggplot2::element_text(face = "bold"),
-          panel.grid.minor = ggplot2::element_blank()
-        )
+      app_roc_plot(app_roc(dists$H1, dists$H2))
     }, res = 100)
 
     # --------------------------------------------------------------------------
@@ -1116,50 +986,12 @@ mispitools_app <- function() {
     output$dec_metrics <- shiny::renderPrint({
       dists <- lr_dists()
       m <- app_calc_metrics(dists$H1, dists$H2, input$dec_threshold)
-
-      cat("At threshold log10(LR) =", input$dec_threshold, "\n")
-      cat("========================================\n\n")
-      cat("True Positive Rate:  ", sprintf("%.3f", m$TPR), "\n")
-      cat("False Positive Rate: ", sprintf("%.3f", m$FPR), "\n")
-      cat("False Negative Rate: ", sprintf("%.3f", m$FNR), "\n")
-      cat("True Negative Rate:  ", sprintf("%.3f", m$TNR), "\n")
-      cat("\nMCC: ", sprintf("%.3f", m$MCC), "\n")
+      app_print_metrics(m, input$dec_threshold)
     })
 
     output$dec_roc_plot <- shiny::renderPlot({
       dists <- lr_dists()
-      roc_obj <- app_roc(dists$H1, dists$H2)
-      df_roc <- roc_obj$data
-      auc_val <- roc_obj$AUC
-
-      if (nrow(df_roc) == 0) {
-        return(ggplot2::ggplot() +
-                 ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
-                 ggplot2::theme_void())
-      }
-
-      # Find current threshold point
-      th_idx <- which.min(abs(df_roc$th - input$dec_threshold))
-      current_point <- df_roc[th_idx, ]
-
-      ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
-        ggplot2::geom_line(color = "#2c5282", linewidth = 1.5) +
-        ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
-                           color = "#e53e3e", size = 6, shape = 16) +
-        ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
-                           color = "white", size = 3, shape = 16) +
-        ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
-                             color = "gray50", linewidth = 0.8) +
-        ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
-        ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
-                      subtitle = sprintf("Red point: current threshold (log10(LR) = %.1f)",
-                                        input$dec_threshold),
-                      x = "False Positive Rate", y = "True Positive Rate") +
-        ggplot2::theme_minimal(base_size = 14) +
-        ggplot2::theme(
-          plot.title = ggplot2::element_text(face = "bold"),
-          panel.grid.minor = ggplot2::element_blank()
-        )
+      app_dec_roc_plot(app_roc(dists$H1, dists$H2), input$dec_threshold)
     }, res = 100)
 
     # ------------------------------------------------------------------

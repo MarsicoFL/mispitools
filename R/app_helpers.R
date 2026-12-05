@@ -246,3 +246,213 @@ app_roc <- function(distH1, distH2) {
   list(data = data.frame(th = thresholds, TPR = TPR_vec, FPR = FPR_vec),
        AUC = AUC_value)
 }
+
+#' The three heatmaps of the app's CPT tab
+#'
+#' P(D | H2), P(D | H1) and log10 LR side by side. Cells where
+#' P(D | H2) is 0 get a log10 LR of 0, and infinite ones get the largest
+#' finite value, so the colour scale still works.
+#'
+#' @param CPT_POP Table under H2, from [app_cpt_pop()].
+#' @param CPT_MP Table under H1, from [app_cpt_mp()].
+#' @return A patchwork of three ggplots.
+#' @noRd
+app_cpt_plots <- function(CPT_POP, CPT_MP) {
+  dfPOP <- reshape2::melt(CPT_POP)
+  dfMP <- reshape2::melt(CPT_MP)
+  LR_mat <- CPT_MP / CPT_POP
+  LR_mat[CPT_POP == 0] <- NA
+  dfLR <- reshape2::melt(log10(LR_mat))
+
+  base_theme <- ggplot2::theme_minimal(base_size = 11) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(face = "bold", size = 12),
+      plot.subtitle = ggplot2::element_text(size = 9, color = "gray40"),
+      axis.text = ggplot2::element_text(size = 9),
+      legend.position = "bottom",
+      legend.key.width = ggplot2::unit(1.5, "cm")
+    )
+
+  p1 <- ggplot2::ggplot(dfPOP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.5) +
+    ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
+                                 limits = c(0, max(dfPOP$value) * 1.1)) +
+    ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
+                       size = 2.8, color = "black") +
+    ggplot2::labs(title = "P(D | H2)", subtitle = "Reference population",
+                  x = "Hair Color", y = "", fill = "Probability") +
+    base_theme
+
+  p2 <- ggplot2::ggplot(dfMP, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.5) +
+    ggplot2::scale_fill_gradient(low = "#f7fbff", high = "#08519c",
+                                 limits = c(0, max(dfMP$value) * 1.1)) +
+    ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", value)),
+                       size = 2.8, color = "black") +
+    ggplot2::labs(title = "P(D | H1)", subtitle = "If person IS the MP",
+                  x = "Hair Color", y = "", fill = "Probability") +
+    base_theme
+
+  # Handle NA values in LR
+  dfLR$value[is.na(dfLR$value)] <- 0
+  dfLR$value[is.infinite(dfLR$value)] <- max(dfLR$value[is.finite(dfLR$value)], na.rm = TRUE)
+
+  p3 <- ggplot2::ggplot(dfLR, ggplot2::aes(x = Var2, y = Var1, fill = value)) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.5) +
+    ggplot2::scale_fill_gradient2(low = "#d73027", mid = "#ffffbf", high = "#1a9850",
+                                  midpoint = 0, na.value = "gray80") +
+    ggplot2::geom_text(ggplot2::aes(label = sprintf("%.2f", value)),
+                       size = 2.8, color = "black") +
+    ggplot2::labs(title = expression(log[10](LR)), subtitle = "Evidence weight",
+                  x = "Hair Color", y = "", fill = expression(log[10](LR))) +
+    base_theme
+
+  (p1 | p2 | p3) + patchwork::plot_layout(ncol = 3)
+}
+
+#' Histogram of the LR distributions, as shown in the app
+#'
+#' @param distH1,distH2 The `H1` and `H2` parts of [app_lr_distributions()].
+#' @param binwidth Bin width on the log10 LR scale.
+#' @return A ggplot, or a plot saying "Insufficient data" when either
+#'   distribution is empty.
+#' @noRd
+app_dist_plot <- function(distH1, distH2, binwidth = 0.25) {
+  if (nrow(distH1) == 0 || nrow(distH2) == 0) {
+    return(ggplot2::ggplot() +
+             ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
+             ggplot2::theme_void())
+  }
+
+  dH1 <- data.frame(logLR = distH1$x, w = distH1$w, Hypothesis = "H1: Person IS the MP")
+  dH2 <- data.frame(logLR = distH2$x, w = distH2$w, Hypothesis = "H2: Person is NOT the MP")
+  dAll <- rbind(dH1, dH2)
+
+  ggplot2::ggplot(dAll, ggplot2::aes(x = logLR, weight = w, fill = Hypothesis)) +
+    ggplot2::geom_histogram(binwidth = binwidth, position = "identity",
+                            alpha = 0.65, color = "white", linewidth = 0.3) +
+    ggplot2::scale_fill_manual(values = c("H1: Person IS the MP" = "#2171b5",
+                                          "H2: Person is NOT the MP" = "#cb181d")) +
+    ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "gray30", linewidth = 0.8) +
+    ggplot2::labs(title = expression("Distribution of " * log[10](LR)),
+                  subtitle = "Vertical line: LR = 1 (uninformative)",
+                  x = expression(log[10](LR)), y = "Density") +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(
+      legend.position = "top",
+      legend.title = ggplot2::element_blank(),
+      plot.title = ggplot2::element_text(face = "bold"),
+      panel.grid.minor = ggplot2::element_blank()
+    )
+}
+
+#' Summary of one LR distribution, as printed in the app's distribution tab
+#'
+#' @param dist The `H1` or `H2` part of [app_lr_distributions()].
+#' @param note Line printed after the summary.
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_dist_stats <- function(dist, note) {
+  if (nrow(dist) == 0) {
+    cat("No data available\n")
+    return()
+  }
+  x <- dist$x
+  w <- dist$w
+  cat("Weighted mean log10(LR):", sprintf("%.3f", sum(x * w)), "\n")
+  cat("Range: [", sprintf("%.3f", min(x)), ",", sprintf("%.3f", max(x)), "]\n")
+  cat("\n", note, "\n", sep = "")
+}
+
+#' ROC curve of the app's distribution tab
+#'
+#' @param roc_obj Output of [app_roc()].
+#' @return A ggplot, or a plot saying "Insufficient data" when the ROC
+#'   table is empty.
+#' @noRd
+app_roc_plot <- function(roc_obj) {
+  df_roc <- roc_obj$data
+  auc_val <- roc_obj$AUC
+
+  if (nrow(df_roc) == 0) {
+    return(ggplot2::ggplot() +
+             ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
+             ggplot2::theme_void())
+  }
+
+  ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
+    ggplot2::geom_line(color = "#2c5282", linewidth = 1.2) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
+                         color = "gray50", linewidth = 0.8) +
+    ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
+    ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
+                  subtitle = "Discrimination between H1 and H2",
+                  x = "False Positive Rate (1 - Specificity)",
+                  y = "True Positive Rate (Sensitivity)") +
+    ggplot2::theme_minimal(base_size = 12) +
+    ggplot2::theme(
+      plot.title = ggplot2::element_text(face = "bold"),
+      panel.grid.minor = ggplot2::element_blank()
+    )
+}
+
+#' Error rates at a threshold, as printed in the app's decision tab
+#'
+#' @param m Output of [app_calc_metrics()].
+#' @param threshold The log10 LR threshold `m` was computed at.
+#' @return Nothing; prints to the console.
+#' @noRd
+app_print_metrics <- function(m, threshold) {
+  cat("At threshold log10(LR) =", threshold, "\n")
+  cat("========================================\n\n")
+  cat("True Positive Rate:  ", sprintf("%.3f", m$TPR), "\n")
+  cat("False Positive Rate: ", sprintf("%.3f", m$FPR), "\n")
+  cat("False Negative Rate: ", sprintf("%.3f", m$FNR), "\n")
+  cat("True Negative Rate:  ", sprintf("%.3f", m$TNR), "\n")
+  cat("\nMCC: ", sprintf("%.3f", m$MCC), "\n")
+}
+
+#' ROC curve of the app's decision tab, with the current threshold marked
+#'
+#' The marked point is the ROC row whose threshold is closest to
+#' `threshold`.
+#'
+#' @param roc_obj Output of [app_roc()].
+#' @param threshold The log10 LR threshold chosen in the app.
+#' @return A ggplot, or a plot saying "Insufficient data" when the ROC
+#'   table is empty.
+#' @noRd
+app_dec_roc_plot <- function(roc_obj, threshold) {
+  df_roc <- roc_obj$data
+  auc_val <- roc_obj$AUC
+
+  if (nrow(df_roc) == 0) {
+    return(ggplot2::ggplot() +
+             ggplot2::annotate("text", x = 0.5, y = 0.5, label = "Insufficient data") +
+             ggplot2::theme_void())
+  }
+
+  # Find current threshold point
+  th_idx <- which.min(abs(df_roc$th - threshold))
+  current_point <- df_roc[th_idx, ]
+
+  ggplot2::ggplot(df_roc, ggplot2::aes(x = FPR, y = TPR)) +
+    ggplot2::geom_line(color = "#2c5282", linewidth = 1.5) +
+    ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
+                        color = "#e53e3e", size = 6, shape = 16) +
+    ggplot2::geom_point(data = current_point, ggplot2::aes(x = FPR, y = TPR),
+                        color = "white", size = 3, shape = 16) +
+    ggplot2::geom_abline(slope = 1, intercept = 0, linetype = "dashed",
+                         color = "gray50", linewidth = 0.8) +
+    ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
+    ggplot2::labs(title = sprintf("ROC Curve (AUC = %.3f)", auc_val),
+                  subtitle = sprintf("Red point: current threshold (log10(LR) = %.1f)",
+                                     threshold),
+                  x = "False Positive Rate", y = "True Positive Rate") +
+    ggplot2::theme_minimal(base_size = 14) +
+    ggplot2::theme(
+      plot.title = ggplot2::element_text(face = "bold"),
+      panel.grid.minor = ggplot2::element_blank()
+    )
+}
