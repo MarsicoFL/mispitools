@@ -967,21 +967,8 @@ mispitools_app <- function() {
       filename = function() paste0("lr_distribution_", Sys.Date(), ".pdf"),
       content = function(file) {
         dists <- lr_dists()
-        if (is.null(dists)) return()
-        grDevices::pdf(file, width = 7, height = 5)
-        h1_log <- log10(dists$H1[dists$H1 > 0])
-        h2_log <- log10(dists$H2[dists$H2 > 0])
-        all_vals <- c(h1_log, h2_log)
-        lims <- range(all_vals, na.rm = TRUE)
-        graphics::hist(h1_log, breaks = 30, col = grDevices::rgb(0.2, 0.4, 0.8, 0.5),
-             main = "LR Distribution under H1 and H2",
-             xlab = expression(log[10](LR)), xlim = lims, freq = FALSE)
-        graphics::hist(h2_log, breaks = 30, col = grDevices::rgb(0.8, 0.2, 0.2, 0.5),
-             add = TRUE, freq = FALSE)
-        graphics::legend("topright", c("H1 (Related)", "H2 (Unrelated)"),
-               fill = c(grDevices::rgb(0.2, 0.4, 0.8, 0.5),
-                        grDevices::rgb(0.8, 0.2, 0.2, 0.5)))
-        grDevices::dev.off()
+        ggplot2::ggsave(file, plot = app_dist_plot(dists$H1, dists$H2),
+                        width = 7, height = 5, device = "pdf")
       }
     )
 
