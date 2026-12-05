@@ -201,6 +201,18 @@ lr_birthdate <- function(ABD = "1976-05-31",
     PrelimData <- as.data.frame(table(cut(PrelimData$Dis, breaks = c(-Inf, cuts, Inf))))
     alpha2 <- as.vector(PrelimData$Freq)
 
+    # The database counts are the Dirichlet parameters under H2, and a
+    # Dirichlet needs every parameter above 0
+    if (any(alpha2 == 0)) {
+      empty <- as.character(PrelimData$Var1[alpha2 == 0])
+      stop("PrelimData has no records in ", length(empty), " of the ",
+           length(alpha2), " date-difference bins (",
+           paste(empty, collapse = ", "), " days), so P(bin | H2) ",
+           "cannot be estimated for them. Use a larger database or ",
+           "fewer, wider bins in 'cuts' (with 'alpha' to match).",
+           call. = FALSE)
+    }
+
     # Generate Dirichlet samples for H2
     x2 <- DirichletReg::rdirichlet(draw, alpha2)
     temp2 <- dim(x2)
