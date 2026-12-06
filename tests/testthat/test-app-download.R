@@ -33,3 +33,40 @@ test_that("the distribution download saves the plot shown on screen", {
   expect_equal(saved$data$logLR, c(d$H1$x, d$H2$x))
   expect_equal(saved$data$w, c(d$H1$w, d$H2$w))
 })
+
+test_that("app_dec_download_plot draws the ROC table", {
+  roc <- list(data = data.frame(th = c(3, 1, -3), TPR = c(0, 0.5, 1),
+                                FPR = c(0, 0, 1)),
+              AUC = 0.75)
+  p <- app_dec_download_plot(roc)
+  expect_equal(p$labels$title, "ROC Curve")
+  line <- ggplot2::layer_data(p, 1)
+  expect_equal(line$x, c(0, 0, 1))
+  expect_equal(line$y, c(0, 0.5, 1))
+  expect_equal(unique(line$colour), "#2C5282")
+})
+
+test_that("the decision download saves the ROC of the current inputs", {
+  skip_if_not_installed("shiny")
+  hair <- c(Black = 0.08, Brown = 0.45, Blonde = 0.30, Red = 0.07, Gray = 0.10)
+  d <- app_lr_distributions(app_cpt_pop(0.5, 40, 5, hair),
+                            app_cpt_mp("F", 2, 0.05, 0.05, 0.05, names(hair)))
+
+  saved <- NULL
+  real_plot <- app_dec_download_plot
+  local_mocked_bindings(app_dec_download_plot = function(roc_obj) {
+    p <- real_plot(roc_obj)
+    saved <<- p
+    p
+  })
+
+  shiny::testServer(mispitools_app(), {
+    session$setInputs(cpt_propF = 0.5, cpt_MPa = 40, cpt_MPr = 5,
+                      cpt_MPs = "F", cpt_MPc = "2", cpt_eps = 0.05,
+                      cpt_epa = 0.05, cpt_epc = 0.05)
+    path <- output$dl_dec_plot
+    expect_equal(rawToChar(readBin(path, "raw", 4)), "%PDF")
+  })
+
+  expect_equal(saved$data, app_roc(d$H1, d$H2)$data)
+})
