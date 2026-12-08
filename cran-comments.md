@@ -10,9 +10,8 @@ and replaces the README with a shorter introduction.
 ## Test environments
 
 * local: Ubuntu 24.04, R 4.5.2, gcc 13 (`R CMD check --as-cran`)
-* win-builder, R-devel
-* GitHub Actions: macOS arm64, Windows, Ubuntu (R devel, release,
-  oldrel) and Ubuntu arm64
+* GitHub Actions (all passing): macOS arm64 and Windows (R release),
+  Ubuntu (R devel, release, oldrel-1), Ubuntu arm64 (R release)
 
 ## R CMD check results
 
