@@ -126,6 +126,7 @@ Useful links:
 
 Authors:
 \itemize{
+  \item Franco Marsico \email{franco.lmarsico@gmail.com} (\href{https://orcid.org/0000-0002-0740-5516}{ORCID})
   \item Suisei Nakagawa \email{suisei.nakagawa@uni.minerva.edu}
 }
 

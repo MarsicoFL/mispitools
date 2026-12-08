@@ -28,6 +28,9 @@ marker; see \code{\link[=marker_model]{marker_model()}}. Defaults to
 \code{list(model = "none", rate = 0)}.}
 \item{\code{linkage}}{Optional linkage descriptor applied to every
 marker; see \code{\link[=marker_model]{marker_model()}}. Defaults to \code{NULL}.}
+\item{\code{typed}}{Optional character vector naming the typed
+members, applied to every marker; see \code{\link[=marker_model]{marker_model()}}.
+Defaults to \code{NULL} (every member typed).}
 \item{\code{markers}}{Optional character vector selecting a subset of
 markers (by name) from \code{freqs}. \code{NULL} (default) uses every
 available marker.}

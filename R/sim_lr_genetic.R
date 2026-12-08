@@ -19,7 +19,9 @@
 #' @param numsims Integer. Number of simulations to perform. Default: 100.
 #' @param seed Integer. Random seed for reproducibility. Default: 123.
 #' @param numCores Integer. Number of CPU cores for parallel processing.
-#'   Default: 1 (no parallelization).
+#'   Default: 1 (no parallelization). Passed to `forrel::profileSim()`
+#'   only when different from 1: forrel 1.9.0 and later ignore it and
+#'   parallelise through `mirai::daemons()` instead.
 #'
 #' @return A list with two components:
 #'   \itemize{
@@ -104,10 +106,13 @@ sim_lr_genetic <- function(reference, missing, numsims = 100, seed = 123, numCor
   set.seed(seed)
 
   # === H2 Simulations (Unrelated) ===
+  # forrel >= 1.9.0 warns whenever numCores is supplied, even as 1
+  cores <- if (numCores != 1) list(numCores = numCores) else list()
+
   # Create singleton POI and transfer marker information
   poi1 <- pedtools::singleton("poi1")
   poi1 <- pedtools::transferMarkers(from = reference, to = poi1)
-  poi1 <- forrel::profileSim(poi1, numsims, numCores = numCores,  verbose = FALSE)
+  poi1 <- do.call(forrel::profileSim, c(list(poi1, numsims, verbose = FALSE), cores))
 
   # Calculate LR for each unrelated profile
   lr1 <- as.list(rep(NA, numsims))
@@ -117,7 +122,8 @@ sim_lr_genetic <- function(reference, missing, numsims = 100, seed = 123, numCor
 
   # === H1 Simulations (Related) ===
   # Simulate profiles for the actual missing person
-  poi2ped <- forrel::profileSim(reference, numsims, ids = missing, numCores = numCores, verbose = FALSE)
+  poi2ped <- do.call(forrel::profileSim,
+                     c(list(reference, numsims, ids = missing, verbose = FALSE), cores))
 
   # Extract the missing person as singleton
   poi2 <- as.list(rep(NA, numsims))

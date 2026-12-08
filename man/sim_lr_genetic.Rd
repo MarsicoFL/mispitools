@@ -19,7 +19,9 @@ in the pedigree.}
 \item{seed}{Integer. Random seed for reproducibility. Default: 123.}
 
 \item{numCores}{Integer. Number of CPU cores for parallel processing.
-Default: 1 (no parallelization).}
+Default: 1 (no parallelization). Passed to \code{forrel::profileSim()}
+only when different from 1: forrel 1.9.0 and later ignore it and
+parallelise through \code{mirai::daemons()} instead.}
 }
 \value{
 A list with two components:
