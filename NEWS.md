@@ -1,4 +1,19 @@
-# mispitools (development version)
+# mispitools 2.1.0
+
+## One call for a whole case
+
+* `mp_case()` bundles the genetic evidence (pedigree, allele frequencies,
+  markers, mutation model, typed members) and the non-genetic features of
+  a comparison into one object. The bundled databases such as `Argentina`
+  can be passed as they are.
+* `evaluate_evidence()` evaluates an `mp_case()` in one call and returns
+  the per-feature expected weight of evidence and Kullback-Leibler
+  divergences, the per-feature and combined LR distributions, the
+  decision threshold with its error rates and AUC, and the fragility
+  diagnostics. `method = "grid"` composes the features on a lattice, as
+  in `lr_distribution()`; the default `"exact"` only fits two or three
+  STR markers, beyond which the sparse support exhausts memory. The
+  printed threshold is labelled as a `log10` LR.
 
 ## Typed members: the engine reaches past the trio
 
@@ -36,11 +51,44 @@ answer: the marginal over two members is small, but reaching it requires
 holding three members jointly, and at 23 alleles that intermediate table
 is what exhausts memory.
 
+* `mp_case()` takes `typed` in its `genetic` list and passes it to
+  every marker model.
 * The order in which the peeling introduces the two parents of a deferred
   member now follows the depth of their ancestry, so the deep branch is
   resolved and summed out before the shallow one pins its founders in the
   frontier. This halves the time on the cases that already ran and does
   not change any result.
+
+## Faster decision quantities
+
+* The ROC curve and the optimal threshold of an LR distribution are
+  computed in O(n log n) by grouping atoms once. The test suite checks
+  them against the R reference implementation.
+
+## Fixes
+
+* `sim_lr_genetic()` no longer prints the progress output of
+  `forrel::profileSim()` and `forrel::missingPersonLR()` for every
+  simulated profile, and no longer passes `numCores = 1` to
+  `profileSim()`, which forrel 1.9.0 and later answer with a deprecation
+  warning on every call. `numCores` is forwarded only when it differs
+  from 1.
+* `lr_birthdate()` with `type = 2` stops with a message naming the empty
+  date-difference bins when the database has no records in some of them,
+  instead of the opaque error of `DirichletReg::rdirichlet()`.
+* `sim_mp_prelim()` and `sim_poi_prelim()` with `casetype = "migrants"`
+  return numeric `UHR-ID`, `Age` and `Height` columns instead of
+  character ones. The simulated values do not change.
+* Shiny app (`mispitools_app()`): the LR distribution download now saves
+  the plot shown on screen (it applied `log10` twice and plotted the
+  weights as LRs); the worked age formula uses the same clamped interval
+  as the LR; empty tabs no longer print `NULL`. The app's computations
+  moved to plain helper functions with their own tests.
+
+## Documentation
+
+* The README was rewritten as a shorter, example-led introduction. The
+  development notes moved to `.github/CONTRIBUTING.md`.
 
 # mispitools 2.0.1
 

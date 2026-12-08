@@ -27,6 +27,9 @@
 #'       `list(model = "none", rate = 0)`.}
 #'     \item{`linkage`}{Optional linkage descriptor applied to every
 #'       marker; see [marker_model()]. Defaults to `NULL`.}
+#'     \item{`typed`}{Optional character vector naming the typed
+#'       members, applied to every marker; see [marker_model()].
+#'       Defaults to `NULL` (every member typed).}
 #'     \item{`markers`}{Optional character vector selecting a subset of
 #'       markers (by name) from `freqs`. `NULL` (default) uses every
 #'       available marker.}
@@ -169,7 +172,8 @@ validate_genetic_spec <- function(genetic) {
   }
 
   list(ped = genetic$ped, freqs = freqs_list, mutation = mutation,
-       linkage = linkage, markers = names(freqs_list))
+       linkage = linkage, typed = genetic$typed,
+       markers = names(freqs_list))
 }
 
 #' @noRd
@@ -200,7 +204,8 @@ build_marker_models <- function(spec) {
       marker_id = ids[i],
       freqs = fr,
       mutation = spec$mutation,
-      linkage = spec$linkage
+      linkage = spec$linkage,
+      typed = spec$typed
     )
   }
   names(models) <- ids

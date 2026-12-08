@@ -155,3 +155,56 @@ test_that("print methods are stable", {
   expect_output(print(res), "<evidence_result>")
   expect_output(summary(res), "Evidence evaluation summary")
 })
+
+test_that("evaluate_evidence composes on a grid beyond the exact reach", {
+  skip_if_no_pedtools()
+  ped <- pedtools::nuclearPed(1)
+  mk <- c("D3S1358", "THO1")
+  case <- mp_case(
+    genetic = list(ped = ped, freqs = Argentina, markers = mk,
+                   mutation = list(model = "equal", rate = 1e-3)),
+    non_genetic = list(sex = sex_feature())
+  )
+  ex <- evaluate_evidence(case)
+  gr <- evaluate_evidence(case, method = "grid", grid_points = 256L)
+  expect_equal(gr$method, "grid")
+  # the lattice keeps mass and mean, and the per-feature table is untouched
+  expect_equal(sum(gr$combined_lr_dist$p_h1), 1, tolerance = 1e-10)
+  expect_equal(gr$expected_log10_lr_h1, ex$expected_log10_lr_h1,
+               tolerance = 1e-8)
+  expect_equal(gr$expected_log10_lr_h2, ex$expected_log10_lr_h2,
+               tolerance = 1e-8)
+  expect_identical(gr$per_feature_kl, ex$per_feature_kl)
+  expect_lt(nrow(gr$combined_lr_dist), nrow(ex$combined_lr_dist))
+
+  # three markers: the exact support no longer fits, the grid does
+  case3 <- mp_case(
+    genetic = list(ped = ped, freqs = Argentina,
+                   markers = c(mk, "VWA"),
+                   mutation = list(model = "equal", rate = 1e-3))
+  )
+  r3 <- evaluate_evidence(case3, method = "grid")
+  expect_equal(sum(r3$combined_lr_dist$p_h2), 1, tolerance = 1e-10)
+})
+
+test_that("evaluate_evidence refuses the grid under markov_se", {
+  tr <- list(matrix(c(0.9, 0.1, 0.1, 0.9), 2))
+  case <- mp_case(non_genetic = list(sex_feature(), sex_feature("M")),
+                  combine = "markov_se", transition = tr)
+  expect_error(evaluate_evidence(case, method = "grid"),
+               "requires `combine = \"independent\"`")
+})
+
+test_that("mp_case passes typed to every marker model", {
+  skip_if_no_pedtools()
+  ped <- pedtools::linearPed(2)
+  case <- mp_case(
+    genetic = list(ped = ped, freqs = Argentina,
+                   markers = c("D3S1358", "THO1"),
+                   mutation = list(model = "equal", rate = 1e-3),
+                   typed = "1")
+  )
+  for (m in case$genetic$models) expect_identical(m$typed, "1")
+  res <- evaluate_evidence(case, poi = "5")
+  expect_true(all(is.finite(res$per_feature_kl$e_log10_lr_h1)))
+})

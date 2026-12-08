@@ -19,6 +19,14 @@
 #'   `NULL` (default) resolves the CRAN-safe policy via the
 #'   `mispitools.n_threads` option (see the parallel build notes). The
 #'   resolved value is recorded on the result.
+#' @param method How the per-feature distributions are composed under
+#'   `combine = "independent"`, as in [lr_distribution()]. `"exact"`
+#'   (default) is the sparse convolution, whose support multiplies with
+#'   every feature added and exhausts memory beyond two or three STR
+#'   markers; `"grid"` projects onto a lattice of `grid_points` points,
+#'   preserving total mass and the mean. `"markov_se"` only supports
+#'   `"exact"`.
+#' @param grid_points Lattice size for `method = "grid"`.
 #'
 #' @return An object of class `"evidence_result"`: a list with
 #'   \describe{
@@ -32,7 +40,7 @@
 #'       [as_lr_dist()] object.}
 #'     \item{`expected_log10_lr_h1`, `expected_log10_lr_h2`}{Means of
 #'       the combined `log10` LR under each hypothesis.}
-#'     \item{`decision_quantities`}{List with `threshold`, `fpr`,
+#'     \item{`decision_quantities`}{List with `threshold` (on the `log10` LR scale), `fpr`,
 #'       `fnr`, `tpr`, `tnr`, `mcc`, `auc`.}
 #'     \item{`fragility`}{List with `concentration`, `leave_one_out`
 #'       and (when all weights are finite) a `report`.}
@@ -45,8 +53,8 @@
 #' (single-trip C++ batch when the profile is homogeneous);
 #' non-genetic features go through the F6 kernel. The combined
 #' distribution uses `cpp_evidence_combine()` with the case's
-#' `combine` mode, so under `"independent"` it is bit-for-bit the
-#' exact convolution and under `"markov_se"` it follows the
+#' `combine` mode, so under `"independent"` with `method = "exact"` it
+#' is bit-for-bit the exact convolution and under `"markov_se"` it follows the
 #' Egeland-Marsico (2026) chain. Under `mutation = "none"` per-feature
 #' expectations can be infinite; the concentration index then uses the
 #' finite weights and the `report` is omitted.
@@ -76,7 +84,10 @@
 #'   res$per_feature_kl
 #'   res$expected_log10_lr_h1
 #' }
-evaluate_evidence <- function(case, poi = NULL, n_threads = NULL) {
+evaluate_evidence <- function(case, poi = NULL, n_threads = NULL,
+                              method = c("exact", "grid"),
+                              grid_points = 512L) {
+  method <- match.arg(method)
   if (!inherits(case, "mp_case")) {
     stop("`case` must be an 'mp_case' object (see mp_case()).",
          call. = FALSE)
@@ -87,6 +98,11 @@ evaluate_evidence <- function(case, poi = NULL, n_threads = NULL) {
       stop("`poi` must be NULL or a single non-empty character string.",
            call. = FALSE)
     }
+  }
+
+  if (method == "grid" && case$combine != "independent") {
+    stop("`method = \"grid\"` requires `combine = \"independent\"`.",
+         call. = FALSE)
   }
 
   resolved_threads <- mispi_n_threads(n_threads)
@@ -151,8 +167,13 @@ evaluate_evidence <- function(case, poi = NULL, n_threads = NULL) {
   per_feature_kl <- do.call(rbind,
                             c(kl_rows, list(make.row.names = FALSE)))
 
-  comp <- cpp_evidence_combine(dists, mode = case$combine,
-                               transition = case$transition)
+  comp <- if (method == "grid") {
+    cpp_lr_dist_compose(dists, method = "grid",
+                        grid_points = as.integer(grid_points))
+  } else {
+    cpp_evidence_combine(dists, mode = case$combine,
+                         transition = case$transition)
+  }
   combined <- new_lr_dist(comp$log10_lr, comp$p_h1, comp$p_h2,
                           marker_id = NA_character_, poi = poi)
   attr(combined, "features") <- dist_names
@@ -214,6 +235,7 @@ evaluate_evidence <- function(case, poi = NULL, n_threads = NULL) {
       decision_quantities = decision_quantities,
       fragility = fragility,
       combine = case$combine,
+      method = method,
       n_threads = resolved_threads
     ),
     class = "evidence_result"
@@ -229,7 +251,7 @@ print.evidence_result <- function(x, ...) {
       format(x$expected_log10_lr_h1, digits = 5), "\n", sep = "")
   cat("  E[log10 LR | H2]    : ",
       format(x$expected_log10_lr_h2, digits = 5), "\n", sep = "")
-  cat("  decision threshold  : ",
+  cat("  threshold (log10 LR): ",
       format(x$decision_quantities$threshold, digits = 5),
       "  (FPR ", format(x$decision_quantities$fpr, digits = 3),
       ", FNR ", format(x$decision_quantities$fnr, digits = 3),
@@ -250,7 +272,7 @@ summary.evidence_result <- function(object, ...) {
       format(object$expected_log10_lr_h1, digits = 5),
       ", E[log10 LR | H2] = ",
       format(object$expected_log10_lr_h2, digits = 5), "\n", sep = "")
-  cat("Decision: threshold = ",
+  cat("Decision: log10 LR threshold = ",
       format(object$decision_quantities$threshold, digits = 5),
       ", AUC = ", format(object$decision_quantities$auc, digits = 5),
       "\n", sep = "")

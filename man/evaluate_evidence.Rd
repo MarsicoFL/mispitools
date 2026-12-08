@@ -4,7 +4,13 @@
 \alias{evaluate_evidence}
 \title{Evaluate all evidence in a missing-person case}
 \usage{
-evaluate_evidence(case, poi = NULL, n_threads = NULL)
+evaluate_evidence(
+  case,
+  poi = NULL,
+  n_threads = NULL,
+  method = c("exact", "grid"),
+  grid_points = 512L
+)
 }
 \arguments{
 \item{case}{An \code{\link[=mp_case]{mp_case()}} object.}
@@ -17,6 +23,16 @@ lets the joint engine resolve the POI.}
 \code{NULL} (default) resolves the CRAN-safe policy via the
 \code{mispitools.n_threads} option (see the parallel build notes). The
 resolved value is recorded on the result.}
+
+\item{method}{How the per-feature distributions are composed under
+\code{combine = "independent"}, as in \code{\link[=lr_distribution]{lr_distribution()}}. \code{"exact"}
+(default) is the sparse convolution, whose support multiplies with
+every feature added and exhausts memory beyond two or three STR
+markers; \code{"grid"} projects onto a lattice of \code{grid_points} points,
+preserving total mass and the mean. \code{"markov_se"} only supports
+\code{"exact"}.}
+
+\item{grid_points}{Lattice size for \code{method = "grid"}.}
 }
 \value{
 An object of class \code{"evidence_result"}: a list with
@@ -31,7 +47,7 @@ An object of class \code{"evidence_result"}: a list with
 \code{\link[=as_lr_dist]{as_lr_dist()}} object.}
 \item{\code{expected_log10_lr_h1}, \code{expected_log10_lr_h2}}{Means of
 the combined \code{log10} LR under each hypothesis.}
-\item{\code{decision_quantities}}{List with \code{threshold}, \code{fpr},
+\item{\code{decision_quantities}}{List with \code{threshold} (on the \code{log10} LR scale), \code{fpr},
 \code{fnr}, \code{tpr}, \code{tnr}, \code{mcc}, \code{auc}.}
 \item{\code{fragility}}{List with \code{concentration}, \code{leave_one_out}
 and (when all weights are finite) a \code{report}.}
@@ -54,8 +70,8 @@ Genetic per-marker KL routes through \code{\link[=per_marker_kl_profile]{per_mar
 (single-trip C++ batch when the profile is homogeneous);
 non-genetic features go through the F6 kernel. The combined
 distribution uses \code{cpp_evidence_combine()} with the case's
-\code{combine} mode, so under \code{"independent"} it is bit-for-bit the
-exact convolution and under \code{"markov_se"} it follows the
+\code{combine} mode, so under \code{"independent"} with \code{method = "exact"} it
+is bit-for-bit the exact convolution and under \code{"markov_se"} it follows the
 Egeland-Marsico (2026) chain. Under \code{mutation = "none"} per-feature
 expectations can be infinite; the concentration index then uses the
 finite weights and the \code{report} is omitted.
