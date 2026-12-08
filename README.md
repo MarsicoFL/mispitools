@@ -22,7 +22,7 @@ When unidentified human remains are found, investigators compare them against th
 
 *Tutorial by [Suisei Nakagawa](https://github.com/SuiseiNakagawa)*
 
-## The idea in one paragraph
+## Likelihood ratios
 
 For each candidate we compare two explanations of the evidence:
 
@@ -45,11 +45,11 @@ install.packages(c("mispitools", "forrel"))
 remotes::install_github("MarsicoFL/mispitools")
 ```
 
-## A worked example
+## Example: a grandparent as reference
 
 A family reports a person missing. The grandparent gives a DNA sample, and the family describes the missing person's sex and age. Investigators have a database of unidentified remains to search.
 
-### 1. How much can the DNA say?
+### 1. Genetic evidence
 
 We describe the family as a pedigree, give the grandparent a DNA profile, and simulate many candidates: some who really are the grandchild (H1) and some who are unrelated (H2).
 
@@ -72,7 +72,7 @@ head(lr_dna, 3)
 
 Each row is one simulated candidate. `Related` holds LRs of true grandchildren, `Unrelated` LRs of strangers.
 
-### 2. Add the other evidence
+### 2. Non-genetic evidence
 
 Sex, age and other features also carry weight, smaller than DNA but not negligible:
 
@@ -81,7 +81,7 @@ lr_sex <- sim_lr_prelim("sex", numsims = 500)
 lr_age <- sim_lr_prelim("age", numsims = 500)
 ```
 
-### 3. Combine everything
+### 3. Combined evidence
 
 Independent pieces of evidence multiply their LRs:
 
@@ -96,7 +96,7 @@ plot_lr_distribution(lr_total)
 
 The further apart the two curves, the easier it is to tell the missing person from a stranger.
 
-### 4. Search the database
+### 4. Database search
 
 Each candidate in the database gets an LR, and the list is ranked. With all the evidence combined, the true missing person (blue) rises to the top:
 
@@ -104,7 +104,7 @@ Each candidate in the database gets an LR, and the list is ranked. With all the 
 <img src="man/figures/database_search.png" width="550">
 </p>
 
-### 5. Decide where to draw the line
+### 5. Decision threshold
 
 Above what LR should a candidate be investigated as a match? `decision_threshold()` finds the threshold that balances the two possible mistakes, giving a false identification ten times the weight of a missed one (`weight = 10`):
 
@@ -130,9 +130,9 @@ threshold_rates(lr_combine(lr_combine(lr_p, lr_sex), lr_age), threshold)
 #> FNR = 0 ;  FPR = 0 ;  MCC = 1
 ```
 
-The lesson: before searching, check whether the relatives available give the case enough power (Marsico et al. 2021).
+Before searching, it is worth checking whether the relatives available give the case enough power (Marsico et al. 2021).
 
-## Exact evaluation without simulation
+## Exact evaluation
 
 The steps above estimate the LR distributions by simulation. Since version 2.0, mispitools can also compute them exactly from the pedigree and the allele frequencies. This matters most in the tail: a false positive rate of one in a million cannot be estimated from a few thousand simulations, but it can be computed.
 
@@ -176,7 +176,7 @@ sapply(2:5, function(t) sum(d$p_h2[d$log10_lr > t]))
 
 `method = "grid"` keeps the computation fast for many markers; `method = "exact"` reproduces every atom but only fits two or three markers. The exact engine works best on small families; for large pedigrees, name the relatives who were actually typed with `typed = ` in the `genetic` list, and the rest are summed out. For the full details see `?lr_distribution` and `?marker_model`.
 
-## More tools
+## Other tools
 
 - **Fragility**: two cases with the same LR can differ in how much they depend on a single marker. `fragility_report()` and `leave_one_out()` flag cases that would collapse if one marker were challenged.
 - **Belief trajectories**: `belief_trajectory()` follows how the probability of identification changes as each piece of evidence is added.
